@@ -10,6 +10,7 @@ import spacy
 from tkinter import Tk, Label, Button, Text, Scrollbar, END, Frame
 from threading import Thread
 import logging
+import customtkinter as ctk
 
 # Setup logginggg
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -58,6 +59,7 @@ class VoiceAssistant:
                 return command
         except sr.WaitTimeoutError:
             logging.warning("Listening timeout")
+            self.speak("Sorry, Your time out")
             return ""
         except sr.UnknownValueError:
             logging.warning("Could not understand audio")
@@ -102,8 +104,8 @@ class VoiceAssistant:
             "wikipedia": ["wikipedia", "wiki"],
             "play_music": ["play", "music", "song", "youtube"],
             "open_notepad": ["notepad", "note pad"],
-            "open_word": ["word", "microsoft word"],
-            "time": ["time", "what time"],
+            "open_word": ["word", "microsoft word", "ms word"],
+            "time": ["time", "what time", "time now"],
             "date": ["date", "what date", "today's date"],
             "open_browser": ["browser", "chrome", "firefox"],
             "search": ["search", "google", "look up"],
@@ -121,50 +123,72 @@ class VoiceAssistant:
         query = command.replace("wikipedia", "").replace("wiki", "").strip()
         if not query:
             response = "What would you like me to search on Wikipedia?"
-        else:
-            try:
-                results = wikipedia.summary(query, sentences=2)
-                response = f"According to Wikipedia: {results}"
-            except wikipedia.DisambiguationError as e:
-                response = f"That term is ambiguous. Did you mean: {', '.join(e.options[:3])}?"
-            except wikipedia.PageError:
-                response = f"Sorry, I couldn't find any information about {query} on Wikipedia."
-            except Exception as e:
-                logging.error(f"Wikipedia error: {e}")
-                response = "Sorry, I encountered an error searching Wikipedia."
+            self.speak(response)
+            return response
+            
+        # 1. Speak the short description FIRST
+        self.speak(f"Searching Wikipedia for {query}...")
         
-        self.speak(response)
+        # 2. Then perform the search and read the result
+        try:
+            results = wikipedia.summary(query, sentences=2)
+            response = f"According to Wikipedia: {results}"
+            self.speak(response)
+        except wikipedia.DisambiguationError as e:
+            response = f"That term is ambiguous. Did you mean: {', '.join(e.options[:3])}?"
+            self.speak(response)
+        except wikipedia.PageError:
+            response = f"Sorry, I couldn't find any information about {query} on Wikipedia."
+            self.speak(response)
+        except Exception as e:
+            logging.error(f"Wikipedia error: {e}")
+            response = "Sorry, I encountered an error searching Wikipedia."
+            self.speak(response)
+            
         return response
 
     def handle_play_music(self, command):
         """Play music on YouTube."""
-        song = command.replace("play", "").replace("music", "").replace("song", "").strip()
+        # Clean up the command to extract just the song name
+        song = command.replace("play", "").replace("music", "").replace("song", "").replace("youtube", "").strip()
+        
         if not song:
             response = "What would you like me to play?"
-        else:
-            response = f"Playing {song} on YouTube."
-            try:
-                pywhatkit.playonyt(song)
-            except Exception as e:
-                logging.error(f"YouTube error: {e}")
-                response = "Sorry, I couldn't open YouTube."
-        
+            self.speak(response)
+            return response
+            
+        # 1. Speak the short description FIRST
+        response = f"Playing {song} on YouTube."
         self.speak(response)
+        
+        # 2. Then perform the action (open YouTube)
+        try:
+            pywhatkit.playonyt(song)
+        except Exception as e:
+            logging.error(f"YouTube error: {e}")
+            error_response = "Sorry, I couldn't open YouTube right now."
+            self.speak(error_response)
+            return error_response
+            
         return response
 
     def handle_open_notepad(self, command):
         """Open Notepad application."""
         response = "Opening Notepad."
+        self.speak(response)
+        
+        # 2. Then open the app 
         try:
             if os.name == 'nt':  # Windows
-                os.system("notepad")
+                os.system("start notepad") # 'start' prevents the assistant from freezing
             elif os.name == 'posix':  # macOS/Linux
                 os.system("open -a TextEdit" if os.uname().sysname == "Darwin" else "gedit &")
         except Exception as e:
             logging.error(f"Notepad error: {e}")
-            response = "Sorry, I couldn't open the text editor."
-        
-        self.speak(response)
+            error_response = "Sorry, I couldn't open the text editor."
+            self.speak(error_response)
+            return error_response
+            
         return response
 
     def handle_open_word(self, command):
@@ -288,31 +312,33 @@ class VoiceAssistantApp:
         button_frame.pack(pady=20)
 
         # Listen button
-        self.listen_button = Button(
-            button_frame, 
+        self.listen_button = ctk.CTkButton(
+            master=button_frame, 
             text="🎙️ Start Listening", 
             command=self.listen_to_user, 
-            font=("Arial", 14, "bold"), 
-            bg="#27ae60", 
-            fg="white", 
-            padx=20, 
-            pady=10,
-            relief="raised",
-            cursor="hand2"
+            font=("Arial", 14, "bold"),
+            corner_radius=15, 
+            fg_color="#27ae60",     
+            hover_color="#2ecc71",  
+            text_color="white",     
+            width=160,              
+            height=45,             
+            cursor="hand2"           
         )
         self.listen_button.grid(row=0, column=0, padx=10)
 
         # Quit button
-        quit_button = Button(
-            button_frame, 
+        quit_button = ctk.CTkButton(
+            master=button_frame, 
             text="❌ Quit", 
             command=self.quit_app, 
-            font=("Arial", 14, "bold"), 
-            bg="#e74c3c", 
-            fg="white", 
-            padx=20, 
-            pady=10,
-            relief="raised",
+            font=("Arial", 14, "bold"),
+            fg_color="#e74c3c", 
+            hover_color="#c0392b",
+            text_color="white", 
+            corner_radius=15, 
+            width=120,
+            height=45,
             cursor="hand2"
         )
         quit_button.grid(row=0, column=1, padx=10)
@@ -380,8 +406,10 @@ class VoiceAssistantApp:
 
     def quit_app(self):
         """Quit the application."""
-        self.assistant.speak("Goodbye!")
+        self.assistant.speak("Good bye!")
         self.root.destroy()
+
+    """Quit the application."""
 
 
 if __name__ == "__main__":
